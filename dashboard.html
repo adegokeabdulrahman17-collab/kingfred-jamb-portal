@@ -1,1 +1,951 @@
-<!DOCTYPE html> <html lang="en"> <head> <meta charset="UTF-8"> <meta name="viewport" content="width=device-width, initial-scale=1.0"> <title>KINGFRED JAMB Admin Dashboard</title> <style> *{box-sizing:border-box} body{font-family:Arial,sans-serif;background:#f2f4f8;margin:0;color:#172033} header{background:#071b45;color:white;padding:20px;text-align:center} main{max-width:950px;margin:20px auto;padding:12px} section{background:white;padding:18px;margin-bottom:18px;border-radius:10px;box-shadow:0 2px 8px #0001} h2{color:#071b45;font-size:19px} input,textarea,select{width:100%;padding:12px;margin:7px 0;border:1px solid #ccc;border-radius:6px;font-size:15px;background:white} button{background:#071b45;color:white;padding:11px 15px;border:0;border-radius:6px;margin:5px 3px;cursor:pointer} .danger{background:#b42318} .gold{background:#b58a20} .item{border:1px solid #ddd;padding:12px;margin:10px 0;border-radius:7px;overflow-wrap:anywhere} .status{padding:12px;background:#fff4d6;border-radius:7px;margin-bottom:15px} .good{background:#e5f7e9} .bad{background:#ffe8e8} </style> </head> <body> <header> <h1>KINGFRED JAMB PORTAL</h1> <p>Admin Dashboard</p> </header> <main> <div id="status" class="status">Connecting to Firebase...</div> <section> <h2>Admin Account</h2> <p id="adminEmail">Checking admin login...</p> <button onclick="logout()">Log out</button> </section> <section> <h2>Upload New Question</h2> <label>Select Subject</label> <select id="subject"> <option value="">Select Subject</option> <option value="English Language">English Language</option> <option value="Mathematics">Mathematics</option> <option value="Physics">Physics</option> <option value="Chemistry">Chemistry</option> <option value="Biology">Biology</option> <option value="Government">Government</option> <option value="Economics">Economics</option> <option value="Literature in English">Literature in English</option> <option value="Commerce">Commerce</option> <option value="Accounting">Accounting</option> <option value="Geography">Geography</option> <option value="Agricultural Science">Agricultural Science</option> </select> <textarea id="question" placeholder="Type your question here"></textarea> <input id="optionA" placeholder="Option A"> <input id="optionB" placeholder="Option B"> <input id="optionC" placeholder="Option C"> <input id="optionD" placeholder="Option D"> <label>Correct Answer</label> <select id="correctAnswer"> <option value="">Select correct answer</option> <option value="A">A</option> <option value="B">B</option> <option value="C">C</option> <option value="D">D</option> </select> <textarea id="explanation" placeholder="Explanation (optional)"></textarea> <button onclick="uploadQuestion()">Upload Question</button> <p id="uploadStatus"></p> </section> <section> <h2>Manage Questions</h2> <div id="questionList">Loading questions...</div> </section> <section> <h2>Registered Tutors</h2> <div id="tutorList">Loading tutors...</div> </section> <section> <h2>Tutor Submissions</h2> <div id="submissionList">Loading submissions...</div> </section> <section> <h2>Published Results</h2> <div id="scoreList">Loading scores...</div> </section> </main> <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script> <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script> <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script> <script> const firebaseConfig = { apiKey: "AIzaSyBSYkgxxLMOv6hVfiUjIMxYPNTodjACJsQ", authDomain: "kingfred-jamb-portal.firebaseapp.com", projectId: "kingfred-jamb-portal", storageBucket: "kingfred-jamb-portal.firebasestorage.app", messagingSenderId: "852184937369", appId: "1:852184937369:web:72cc7658b5cae86c279908", measurementId: "G-XTQ5ZZQBZZ" }; const ADMIN_UID = "9C344n5GGkWaHuJw9IbIezVbywN2"; let auth, db; const statusBox = document.getElementById("status"); function showStatus(message,type=""){ statusBox.textContent=message; statusBox.className="status "+type; } function escapeHTML(value){ return String(value ?? "").replace(/[&<>"']/g,c=>({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]); } function showError(id,error){ document.getElementById(id).textContent= "Error: "+(error.message || String(error)); } try{ firebase.initializeApp(firebaseConfig); auth=firebase.auth(); db=firebase.firestore(); auth.onAuthStateChanged(async user=>{ if(!user){ showStatus("Admin not logged in. Redirecting...","bad"); setTimeout(()=>location.href="admin.html",1800); return; } if(user.uid!==ADMIN_UID){ showStatus("Access denied.","bad"); await auth.signOut(); setTimeout(()=>location.href="admin.html",1800); return; } document.getElementById("adminEmail").textContent= "Admin successfully logged in: "+(user.email || ""); showStatus("Admin successfully logged in.","good"); await Promise.allSettled([ loadTutors(), loadQuestions(), loadSubmissions(), loadScores() ]); }); }catch(error){ showStatus("Firebase error: "+error.message,"bad"); } async function logout(){ await auth.signOut(); location.href="admin.html"; } async function uploadQuestion(){ const subject=document.getElementById("subject").value; const question=document.getElementById("question").value.trim(); const A=document.getElementById("optionA").value.trim(); const B=document.getElementById("optionB").value.trim(); const C=document.getElementById("optionC").value.trim(); const D=document.getElementById("optionD").value.trim(); const correctAnswer=document.getElementById("correctAnswer").value; const explanation=document.getElementById("explanation").value.trim(); const output=document.getElementById("uploadStatus"); if(!subject||!question||!A||!B||!C||!D||!correctAnswer){ output.textContent="Please complete all required fields."; return; } try{ const questionRef=db.collection("questions").doc(); const batch=db.batch(); batch.set(questionRef,{ subject, question, options:{A,B,C,D}, createdAt:firebase.firestore.FieldValue.serverTimestamp() }); batch.set(db.collection("answerKeys").doc(questionRef.id),{ correctAnswer, explanation }); await batch.commit(); output.textContent="Question uploaded successfully!"; document.getElementById("subject").value=""; document.getElementById("question").value=""; document.getElementById("optionA").value=""; document.getElementById("optionB").value=""; document.getElementById("optionC").value=""; document.getElementById("optionD").value=""; document.getElementById("correctAnswer").value=""; document.getElementById("explanation").value=""; await loadQuestions(); }catch(error){ output.textContent="Upload failed: "+error.message; } } async function loadTutors(){ const box=document.getElementById("tutorList"); box.textContent="Loading tutors..."; try{ const snapshot=await db.collection("tutors").get(); if(snapshot.empty){ box.textContent="No tutors registered yet."; return; } box.innerHTML=""; snapshot.forEach(doc=>{ const tutor=doc.data(); const item=document.createElement("div"); item.className="item"; const name=document.createElement("p"); name.textContent="Name: "+(tutor.name||"Unnamed"); const email=document.createElement("p"); email.textContent="Email: "+(tutor.email||"No email"); const approval=document.createElement("p"); approval.textContent=tutor.approved?"Approved":"Waiting for approval"; item.append(name,email,approval); if(!tutor.approved){ const button=document.createElement("button"); button.textContent="Approve Tutor"; button.onclick=()=>approveTutor(doc.id); item.appendChild(button); } const remove=document.createElement("button"); remove.className="danger"; remove.textContent="Remove Tutor Record"; remove.onclick=()=>removeTutor(doc.id); item.appendChild(remove); box.appendChild(item); }); }catch(error){ showError("tutorList",error); } } async function approveTutor(id){ if(!confirm("Approve this tutor?"))return; try{ await db.collection("tutors").doc(id).update({approved:true}); await loadTutors(); }catch(error){ alert("Approval failed: "+error.message); } } async function removeTutor(id){ if(!confirm("Remove this tutor record?"))return; try{ await db.collection("tutors").doc(id).delete(); await loadTutors(); }catch(error){ alert("Removal failed: "+error.message); } } async function loadQuestions(){ const box=document.getElementById("questionList"); box.textContent="Loading questions..."; try{ const snapshot=await db.collection("questions").get(); if(snapshot.empty){ box.textContent="No questions uploaded yet."; return; } box.innerHTML=""; snapshot.forEach(doc=>{ const q=doc.data(); const item=document.createElement("div"); item.className="item"; const heading=document.createElement("strong"); heading.textContent=q.subject||"No subject"; const text=document.createElement("p"); text.textContent=q.question||"Question missing"; const remove=document.createElement("button"); remove.className="danger"; remove.textContent="Delete Question"; remove.onclick=()=>deleteQuestion(doc.id); item.append(heading,text,remove); box.appendChild(item); }); }catch(error){ showError("questionList",error); } } async function deleteQuestion(id){ if(!confirm("Delete this question and its matching answer key?"))return; try{ const batch=db.batch(); batch.delete(db.collection("questions").doc(id)); batch.delete(db.collection("answerKeys").doc(id)); await batch.commit(); await loadQuestions(); }catch(error){ alert("Delete failed: "+error.message); } } async function loadSubmissions(){ const box=document.getElementById("submissionList"); box.textContent="Loading submissions..."; try{ const snapshot=await db.collection("answers").get(); if(snapshot.empty){ box.textContent="No tutor submissions yet."; return; } box.innerHTML=""; for(const doc of snapshot.docs){ const submission=doc.data(); let tutorName="Unknown tutor"; let tutorEmail=""; try{ const tutorDoc=await db.collection("tutors") .doc(submission.tutorId).get(); if(tutorDoc.exists){ tutorName=tutorDoc.data().name||tutorName; tutorEmail=tutorDoc.data().email||""; } }catch(e){} const item=document.createElement("div"); item.className="item"; const name=document.createElement("p"); name.textContent="Tutor: "+tutorName; const email=document.createElement("p"); email.textContent="Email: "+tutorEmail; const count=document.createElement("p"); count.textContent="Answers submitted: "+ Object.keys(submission.answers||{}).length; const button=document.createElement("button"); button.className="gold"; button.textContent="Mark and Publish Result"; button.onclick=()=>publishResult(doc.id,submission); item.append(name,email,count,button); box.appendChild(item); } }catch(error){ showError("submissionList",error); } } async function publishResult(submissionId,submission){ if(!confirm("Mark and publish this result?"))return; try{ const submittedAnswers=submission.answers||{}; const questionIds=Object.keys(submittedAnswers); if(!questionIds.length){ throw new Error("No answers found in this submission."); } let score=0; const review=[]; for(const questionId of questionIds){ const [questionDoc,keyDoc]=await Promise.all([ db.collection("questions").doc(questionId).get(), db.collection("answerKeys").doc(questionId).get() ]); if(!questionDoc.exists){ throw new Error("Question is missing: "+questionId); } if(!keyDoc.exists){ throw new Error("Answer key is missing: "+questionId); } const q=questionDoc.data(); const key=keyDoc.data(); const selected=String(submittedAnswers[questionId]).toUpperCase(); const correct=String(key.correctAnswer||"").toUpperCase(); if(!["A","B","C","D"].includes(correct)){ throw new Error("Invalid answer key: "+questionId); } const isCorrect=selected===correct; if(isCorrect)score++; review.push({ questionId, subject:q.subject||"", question:q.question||"", options:q.options||{}, selectedAnswer:selected, correctAnswer:correct, explanation:key.explanation||"", isCorrect }); } const total=questionIds.length; const percentage=Math.round(score/total*100); await db.collection("results").doc(submissionId).set({ tutorId:submission.tutorId, score, total, percentage, review, published:true, publishedAt:firebase.firestore.FieldValue.serverTimestamp() }); alert("Result published successfully! Score: "+score+"/"+total); await loadScores(); }catch(error){ alert("Could not publish result: "+error.message); } } async function loadScores(){ const box=document.getElementById("scoreList"); box.textContent="Loading scores..."; try{ const snapshot=await db.collection("results").get(); if(snapshot.empty){ box.textContent="No results published yet."; return; } box.innerHTML=""; for(const doc of snapshot.docs){ const result=doc.data(); let tutorName="Unknown tutor"; try{ const tutorDoc=await db.collection("tutors") .doc(result.tutorId).get(); if(tutorDoc.exists){ tutorName=tutorDoc.data().name||tutorName; } }catch(e){} const item=document.createElement("div"); item.className="item"; const name=document.createElement("p"); name.textContent="Tutor: "+tutorName; const score=document.createElement("p"); score.textContent="Score: "+result.score+"/"+result.total; const percentage=document.createElement("p"); percentage.textContent="Percentage: "+result.percentage+"%"; item.append(name,score,percentage); box.appendChild(item); } }catch(error){ showError("scoreList",error); } } </script> </body> </html> 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KINGFRED JAMB Admin Dashboard</title>
+
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:#f2f4f8;margin:0;color:#172033}
+header{background:#071b45;color:white;padding:20px;text-align:center}
+main{max-width:950px;margin:20px auto;padding:12px}
+section{background:white;padding:18px;margin-bottom:18px;border-radius:10px;box-shadow:0 2px 8px #0001}
+h2{color:#071b45;font-size:19px}
+input,textarea,select{width:100%;padding:12px;margin:7px 0;border:1px solid #ccc;border-radius:6px;font-size:15px;background:white}
+button{background:#071b45;color:white;padding:11px 15px;border:0;border-radius:6px;margin:5px 3px;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
+.danger{background:#b42318}
+.gold{background:#b58a20}
+.green{background:#16803c}
+.item{border:1px solid #ddd;padding:12px;margin:10px 0;border-radius:7px;overflow-wrap:anywhere}
+.status{padding:12px;background:#fff4d6;border-radius:7px;margin-bottom:15px}
+.good{background:#e5f7e9}
+.bad{background:#ffe8e8}
+.ownerTag{color:#16803c;font-weight:bold}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>KINGFRED JAMB PORTAL</h1>
+<p>Admin Dashboard</p>
+</header>
+
+<main>
+
+<div id="status" class="status">Connecting to Firebase...</div>
+
+<section>
+<h2>Admin Account</h2>
+<p id="adminEmail">Checking admin login...</p>
+<p id="adminRole"></p>
+<button onclick="logout()">Log out</button>
+</section>
+
+<!-- OWNER ONLY ADMIN MANAGEMENT -->
+<section id="adminManagement" style="display:none">
+
+<h2>Admin Management</h2>
+
+<p>Only the portal Owner can approve and manage administrators.</p>
+
+<label>New Administrator Firebase UID</label>
+<input id="newAdminUid" placeholder="Enter administrator Firebase UID">
+
+<label>Administrator Email</label>
+<input id="newAdminEmail" type="email" placeholder="Enter administrator email">
+
+<button class="green" onclick="approveAdmin()">Approve Admin</button>
+
+<p id="adminMessage"></p>
+
+<hr>
+
+<h3>Registered Administrators</h3>
+<div id="adminList">Loading administrators...</div>
+
+</section>
+
+<section>
+<h2>Upload New Question</h2>
+
+<label>Select Subject</label>
+<select id="subject">
+<option value="">Select Subject</option>
+<option value="English Language">English Language</option>
+<option value="Mathematics">Mathematics</option>
+<option value="Physics">Physics</option>
+<option value="Chemistry">Chemistry</option>
+<option value="Biology">Biology</option>
+<option value="Government">Government</option>
+<option value="Economics">Economics</option>
+<option value="Literature in English">Literature in English</option>
+<option value="Commerce">Commerce</option>
+<option value="Accounting">Accounting</option>
+<option value="Geography">Geography</option>
+<option value="Agricultural Science">Agricultural Science</option>
+</select>
+
+<textarea id="question" placeholder="Type your question here"></textarea>
+<input id="optionA" placeholder="Option A">
+<input id="optionB" placeholder="Option B">
+<input id="optionC" placeholder="Option C">
+<input id="optionD" placeholder="Option D">
+
+<label>Correct Answer</label>
+<select id="correctAnswer">
+<option value="">Select correct answer</option>
+<option value="A">A</option>
+<option value="B">B</option>
+<option value="C">C</option>
+<option value="D">D</option>
+</select>
+
+<textarea id="explanation" placeholder="Explanation (optional)"></textarea>
+
+<button onclick="uploadQuestion()">Upload Question</button>
+<p id="uploadStatus"></p>
+</section>
+
+<section>
+<h2>Manage Questions</h2>
+<div id="questionList">Loading questions...</div>
+</section>
+
+<section>
+<h2>Registered Tutors</h2>
+<div id="tutorList">Loading tutors...</div>
+</section>
+
+<section>
+<h2>Tutor Submissions</h2>
+<div id="submissionList">Loading submissions...</div>
+</section>
+
+<section>
+<h2>Published Results</h2>
+<div id="scoreList">Loading scores...</div>
+</section>
+
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<script>
+
+const firebaseConfig = {
+apiKey: "AIzaSyBSYkgxxLMOv6hVfiUjIMxYPNTodjACJsQ",
+authDomain: "kingfred-jamb-portal.firebaseapp.com",
+projectId: "kingfred-jamb-portal",
+storageBucket: "kingfred-jamb-portal.firebasestorage.app",
+messagingSenderId: "852184937369",
+appId: "1:852184937369:web:72cc7658b5cae86c279908",
+measurementId: "G-XTQ5ZZQBZZ"
+};
+
+const OWNER_UID = "9C344n5GGkWaHuJw9IbIezVbywN2";
+
+let auth, db;
+let currentUser = null;
+let isOwner = false;
+
+const statusBox = document.getElementById("status");
+
+function showStatus(message,type=""){
+statusBox.textContent=message;
+statusBox.className="status "+type;
+}
+
+function escapeHTML(value){
+return String(value ?? "").replace(/[&<>"']/g,c=>({
+"&":"&amp;",
+"<":"&lt;",
+">":"&gt;",
+'"':"&quot;",
+"'":"&#39;"
+})[c]);
+}
+
+function showError(id,error){
+document.getElementById(id).textContent=
+"Error: "+(error.message || String(error));
+}
+
+try{
+
+firebase.initializeApp(firebaseConfig);
+
+auth=firebase.auth();
+db=firebase.firestore();
+
+auth.onAuthStateChanged(async user=>{
+
+if(!user){
+showStatus("Admin not logged in. Redirecting...","bad");
+setTimeout(()=>location.href="admin.html",1800);
+return;
+}
+
+currentUser=user;
+isOwner=user.uid===OWNER_UID;
+
+try{
+
+let allowed=isOwner;
+
+if(!isOwner){
+
+const adminDoc=await db.collection("admins").doc(user.uid).get();
+
+allowed=adminDoc.exists && adminDoc.data().enabled===true;
+
+}
+
+if(!allowed){
+
+showStatus("Access denied. Your admin account is not approved.","bad");
+await auth.signOut();
+setTimeout(()=>location.href="admin.html",1800);
+return;
+
+}
+
+document.getElementById("adminEmail").textContent=
+"Admin successfully logged in: "+(user.email || "");
+
+document.getElementById("adminRole").textContent=
+isOwner?"OWNER ACCOUNT":"ADMINISTRATOR";
+
+if(isOwner){
+
+document.getElementById("adminRole").className="ownerTag";
+document.getElementById("adminManagement").style.display="block";
+loadAdmins();
+
+}else{
+
+document.getElementById("adminManagement").style.display="none";
+
+}
+
+showStatus("Admin successfully logged in.","good");
+
+await Promise.allSettled([
+loadTutors(),
+loadQuestions(),
+loadSubmissions(),
+loadScores()
+]);
+
+}catch(error){
+
+showStatus("Dashboard error: "+error.message,"bad");
+
+}
+
+});
+
+}catch(error){
+
+showStatus("Firebase error: "+error.message,"bad");
+
+}
+
+async function logout(){
+await auth.signOut();
+location.href="admin.html";
+}
+
+
+// =================================
+// ADMIN MANAGEMENT - OWNER ONLY
+// =================================
+
+async function approveAdmin(){
+
+if(!isOwner){
+alert("Only the Owner can approve administrators.");
+return;
+}
+
+const uid=document.getElementById("newAdminUid").value.trim();
+const email=document.getElementById("newAdminEmail").value.trim();
+const message=document.getElementById("adminMessage");
+
+if(!uid||!email){
+message.textContent="Enter the administrator UID and email.";
+return;
+}
+
+if(uid===OWNER_UID){
+message.textContent="The Owner account cannot be added as another administrator.";
+return;
+}
+
+if(uid===currentUser.uid){
+message.textContent="You cannot add yourself again.";
+return;
+}
+
+if(!confirm("Approve this administrator? Make sure the UID belongs to the correct Firebase Authentication account.")){
+return;
+}
+
+try{
+
+await db.collection("admins").doc(uid).set({
+
+email:email,
+enabled:true,
+createdAt:firebase.firestore.FieldValue.serverTimestamp(),
+createdBy:currentUser.uid
+
+});
+
+message.textContent="Administrator approved successfully!";
+
+document.getElementById("newAdminUid").value="";
+document.getElementById("newAdminEmail").value="";
+
+await loadAdmins();
+
+}catch(error){
+
+message.textContent="Approval failed: "+error.message;
+
+}
+
+}
+
+
+async function loadAdmins(){
+
+if(!isOwner)return;
+
+const box=document.getElementById("adminList");
+
+box.textContent="Loading administrators...";
+
+try{
+
+const snapshot=await db.collection("admins").get();
+
+box.innerHTML="";
+
+const ownerItem=document.createElement("div");
+ownerItem.className="item";
+
+const ownerName=document.createElement("strong");
+ownerName.textContent="Portal Owner";
+
+const ownerStatus=document.createElement("p");
+ownerStatus.textContent="Always active";
+
+ownerItem.append(ownerName,ownerStatus);
+box.appendChild(ownerItem);
+
+if(snapshot.empty){
+
+const empty=document.createElement("p");
+empty.textContent="No additional administrators registered yet.";
+box.appendChild(empty);
+return;
+
+}
+
+snapshot.forEach(doc=>{
+
+const admin=doc.data();
+
+const item=document.createElement("div");
+item.className="item";
+
+const email=document.createElement("p");
+email.textContent="Email: "+(admin.email||"Not provided");
+
+const uid=document.createElement("p");
+uid.textContent="UID: "+doc.id;
+
+const status=document.createElement("p");
+status.textContent=admin.enabled?"Status: Active":"Status: Disabled";
+
+item.append(email,uid,status);
+
+if(doc.id!==OWNER_UID){
+
+if(admin.enabled){
+
+const disable=document.createElement("button");
+disable.className="gold";
+disable.textContent="Disable Admin";
+disable.onclick=()=>changeAdminStatus(doc.id,false);
+item.appendChild(disable);
+
+}else{
+
+const enable=document.createElement("button");
+enable.className="green";
+enable.textContent="Reactivate Admin";
+enable.onclick=()=>changeAdminStatus(doc.id,true);
+item.appendChild(enable);
+
+}
+
+const remove=document.createElement("button");
+remove.className="danger";
+remove.textContent="Remove Admin";
+remove.onclick=()=>removeAdmin(doc.id);
+
+item.appendChild(remove);
+
+}
+
+box.appendChild(item);
+
+});
+
+}catch(error){
+
+box.textContent="Could not load administrators: "+error.message;
+
+}
+
+}
+
+
+async function changeAdminStatus(uid,enabled){
+
+if(!isOwner)return;
+
+if(uid===OWNER_UID){
+alert("The Owner account cannot be disabled.");
+return;
+}
+
+const action=enabled?"reactivate":"disable";
+
+if(!confirm("Are you sure you want to "+action+" this administrator?"))return;
+
+try{
+
+await db.collection("admins").doc(uid).update({
+enabled:enabled
+});
+
+alert("Administrator "+(enabled?"reactivated":"disabled")+" successfully.");
+
+await loadAdmins();
+
+}catch(error){
+
+alert("Could not update administrator: "+error.message);
+
+}
+
+}
+
+
+async function removeAdmin(uid){
+
+if(!isOwner)return;
+
+if(uid===OWNER_UID){
+alert("The Owner account cannot be removed.");
+return;
+}
+
+if(!confirm("Permanently remove this administrator's approval?"))return;
+
+try{
+
+await db.collection("admins").doc(uid).delete();
+
+alert("Administrator removed successfully.");
+
+await loadAdmins();
+
+}catch(error){
+
+alert("Removal failed: "+error.message);
+
+}
+
+}
+
+
+// =================================
+// QUESTION UPLOAD
+// =================================
+
+async function uploadQuestion(){
+
+const subject=document.getElementById("subject").value;
+const question=document.getElementById("question").value.trim();
+const A=document.getElementById("optionA").value.trim();
+const B=document.getElementById("optionB").value.trim();
+const C=document.getElementById("optionC").value.trim();
+const D=document.getElementById("optionD").value.trim();
+const correctAnswer=document.getElementById("correctAnswer").value;
+const explanation=document.getElementById("explanation").value.trim();
+
+const output=document.getElementById("uploadStatus");
+
+if(!subject||!question||!A||!B||!C||!D||!correctAnswer){
+output.textContent="Please complete all required fields.";
+return;
+}
+
+try{
+
+const questionRef=db.collection("questions").doc();
+const batch=db.batch();
+
+batch.set(questionRef,{
+subject,
+question,
+options:{A,B,C,D},
+createdAt:firebase.firestore.FieldValue.serverTimestamp()
+});
+
+batch.set(db.collection("answerKeys").doc(questionRef.id),{
+correctAnswer,
+explanation
+});
+
+await batch.commit();
+
+output.textContent="Question uploaded successfully!";
+
+document.getElementById("subject").value="";
+document.getElementById("question").value="";
+document.getElementById("optionA").value="";
+document.getElementById("optionB").value="";
+document.getElementById("optionC").value="";
+document.getElementById("optionD").value="";
+document.getElementById("correctAnswer").value="";
+document.getElementById("explanation").value="";
+
+await loadQuestions();
+
+}catch(error){
+
+output.textContent="Upload failed: "+error.message;
+
+}
+
+}
+
+
+// =================================
+// TUTORS
+// =================================
+
+async function loadTutors(){
+
+const box=document.getElementById("tutorList");
+box.textContent="Loading tutors...";
+
+try{
+
+const snapshot=await db.collection("tutors").get();
+
+if(snapshot.empty){
+box.textContent="No tutors registered yet.";
+return;
+}
+
+box.innerHTML="";
+
+snapshot.forEach(doc=>{
+
+const tutor=doc.data();
+const item=document.createElement("div");
+item.className="item";
+
+const name=document.createElement("p");
+name.textContent="Name: "+(tutor.name||"Unnamed");
+
+const email=document.createElement("p");
+email.textContent="Email: "+(tutor.email||"No email");
+
+const approval=document.createElement("p");
+approval.textContent=tutor.approved?"Approved":"Waiting for approval";
+
+item.append(name,email,approval);
+
+if(!tutor.approved){
+
+const button=document.createElement("button");
+button.textContent="Approve Tutor";
+button.onclick=()=>approveTutor(doc.id);
+
+item.appendChild(button);
+
+}
+
+const remove=document.createElement("button");
+remove.className="danger";
+remove.textContent="Remove Tutor Record";
+remove.onclick=()=>removeTutor(doc.id);
+
+item.appendChild(remove);
+box.appendChild(item);
+
+});
+
+}catch(error){
+
+showError("tutorList",error);
+
+}
+
+}
+
+
+async function approveTutor(id){
+
+if(!confirm("Approve this tutor?"))return;
+
+try{
+
+await db.collection("tutors").doc(id).update({
+approved:true
+});
+
+await loadTutors();
+
+}catch(error){
+
+alert("Approval failed: "+error.message);
+
+}
+
+}
+
+
+async function removeTutor(id){
+
+if(!confirm("Remove this tutor record?"))return;
+
+try{
+
+await db.collection("tutors").doc(id).delete();
+await loadTutors();
+
+}catch(error){
+
+alert("Removal failed: "+error.message);
+
+}
+
+}
+
+
+// =================================
+// MANAGE QUESTIONS
+// =================================
+
+async function loadQuestions(){
+
+const box=document.getElementById("questionList");
+box.textContent="Loading questions...";
+
+try{
+
+const snapshot=await db.collection("questions").get();
+
+if(snapshot.empty){
+box.textContent="No questions uploaded yet.";
+return;
+}
+
+box.innerHTML="";
+
+snapshot.forEach(doc=>{
+
+const q=doc.data();
+const item=document.createElement("div");
+item.className="item";
+
+const heading=document.createElement("strong");
+heading.textContent=q.subject||"No subject";
+
+const text=document.createElement("p");
+text.textContent=q.question||"Question missing";
+
+const remove=document.createElement("button");
+remove.className="danger";
+remove.textContent="Delete Question";
+remove.onclick=()=>deleteQuestion(doc.id);
+
+item.append(heading,text,remove);
+box.appendChild(item);
+
+});
+
+}catch(error){
+
+showError("questionList",error);
+
+}
+
+}
+
+
+async function deleteQuestion(id){
+
+if(!confirm("Delete this question and its matching answer key?"))return;
+
+try{
+
+const batch=db.batch();
+
+batch.delete(db.collection("questions").doc(id));
+batch.delete(db.collection("answerKeys").doc(id));
+
+await batch.commit();
+await loadQuestions();
+
+}catch(error){
+
+alert("Delete failed: "+error.message);
+
+}
+
+}
+
+
+// =================================
+// TUTOR SUBMISSIONS
+// =================================
+
+async function loadSubmissions(){
+
+const box=document.getElementById("submissionList");
+box.textContent="Loading submissions...";
+
+try{
+
+const snapshot=await db.collection("answers").get();
+
+if(snapshot.empty){
+box.textContent="No tutor submissions yet.";
+return;
+}
+
+box.innerHTML="";
+
+for(const doc of snapshot.docs){
+
+const submission=doc.data();
+
+let tutorName="Unknown tutor";
+let tutorEmail="";
+
+try{
+
+const tutorDoc=await db.collection("tutors")
+.doc(submission.tutorId).get();
+
+if(tutorDoc.exists){
+tutorName=tutorDoc.data().name||tutorName;
+tutorEmail=tutorDoc.data().email||"";
+}
+
+}catch(e){}
+
+const item=document.createElement("div");
+item.className="item";
+
+const name=document.createElement("p");
+name.textContent="Tutor: "+tutorName;
+
+const email=document.createElement("p");
+email.textContent="Email: "+tutorEmail;
+
+const count=document.createElement("p");
+count.textContent="Answers submitted: "+
+Object.keys(submission.answers||{}).length;
+
+const button=document.createElement("button");
+button.className="gold";
+button.textContent="Mark and Publish Result";
+button.onclick=()=>publishResult(doc.id,submission);
+
+item.append(name,email,count,button);
+box.appendChild(item);
+
+}
+
+}catch(error){
+
+showError("submissionList",error);
+
+}
+
+}
+
+
+// =================================
+// MARK AND PUBLISH RESULTS
+// =================================
+
+async function publishResult(submissionId,submission){
+
+if(!confirm("Mark and publish this result?"))return;
+
+try{
+
+const submittedAnswers=submission.answers||{};
+const questionIds=Object.keys(submittedAnswers);
+
+if(!questionIds.length){
+throw new Error("No answers found in this submission.");
+}
+
+let score=0;
+const review=[];
+
+for(const questionId of questionIds){
+
+const [questionDoc,keyDoc]=await Promise.all([
+
+db.collection("questions").doc(questionId).get(),
+
+db.collection("answerKeys").doc(questionId).get()
+
+]);
+
+if(!questionDoc.exists){
+throw new Error("Question is missing: "+questionId);
+}
+
+if(!keyDoc.exists){
+throw new Error("Answer key is missing: "+questionId);
+}
+
+const q=questionDoc.data();
+const key=keyDoc.data();
+
+const selected=String(submittedAnswers[questionId]).toUpperCase();
+const correct=String(key.correctAnswer||"").toUpperCase();
+
+if(!["A","B","C","D"].includes(correct)){
+throw new Error("Invalid answer key: "+questionId);
+}
+
+const isCorrect=selected===correct;
+
+if(isCorrect)score++;
+
+review.push({
+questionId,
+subject:q.subject||"",
+question:q.question||"",
+options:q.options||{},
+selectedAnswer:selected,
+correctAnswer:correct,
+explanation:key.explanation||"",
+isCorrect
+});
+
+}
+
+const total=questionIds.length;
+const percentage=Math.round(score/total*100);
+
+await db.collection("results").doc(submissionId).set({
+
+tutorId:submission.tutorId,
+score,
+total,
+percentage,
+review,
+published:true,
+publishedAt:firebase.firestore.FieldValue.serverTimestamp()
+
+});
+
+alert("Result published successfully! Score: "+score+"/"+total);
+
+await loadScores();
+
+}catch(error){
+
+alert("Could not publish result: "+error.message);
+
+}
+
+}
+
+
+// =================================
+// PUBLISHED RESULTS
+// =================================
+
+async function loadScores(){
+
+const box=document.getElementById("scoreList");
+box.textContent="Loading scores...";
+
+try{
+
+const snapshot=await db.collection("results").get();
+
+if(snapshot.empty){
+box.textContent="No results published yet.";
+return;
+}
+
+box.innerHTML="";
+
+for(const doc of snapshot.docs){
+
+const result=doc.data();
+
+let tutorName="Unknown tutor";
+
+try{
+
+const tutorDoc=await db.collection("tutors")
+.doc(result.tutorId).get();
+
+if(tutorDoc.exists){
+tutorName=tutorDoc.data().name||tutorName;
+}
+
+}catch(e){}
+
+const item=document.createElement("div");
+item.className="item";
+
+const name=document.createElement("p");
+name.textContent="Tutor: "+tutorName;
+
+const score=document.createElement("p");
+score.textContent="Score: "+result.score+"/"+result.total;
+
+const percentage=document.createElement("p");
+percentage.textContent="Percentage: "+result.percentage+"%";
+
+item.append(name,score,percentage);
+box.appendChild(item);
+
+}
+
+}catch(error){
+
+showError("scoreList",error);
+
+}
+
+}
+
+</script>
+
+</body>
+</html>
