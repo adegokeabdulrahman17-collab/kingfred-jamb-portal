@@ -1,11 +1,8 @@
-<!DOCTYPE html>
-<html lang="en">
+<!DOCTYPE html><html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>KINGFRED JAMB Admin Dashboard</title>
-
-<style>
+<title>KINGFRED JAMB Admin Dashboard</title><style>
 *{box-sizing:border-box}
 body{font-family:Arial,sans-serif;background:#f2f4f8;margin:0;color:#172033}
 header{background:#071b45;color:white;padding:20px;text-align:center}
@@ -23,32 +20,17 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .good{background:#e5f7e9}
 .bad{background:#ffe8e8}
 .ownerTag{color:#16803c;font-weight:bold}
-</style>
-</head>
-
-<body>
-
-<header>
+</style></head><body><header>
 <h1>KINGFRED JAMB PORTAL</h1>
 <p>Admin Dashboard</p>
-</header>
-
-<main>
-
-<div id="status" class="status">Connecting to Firebase...</div>
-
-<section>
+</header><main><div id="status" class="status">Connecting to Firebase...</div><section>
 <h2>Admin Account</h2>
 <p id="adminEmail">Checking admin login...</p>
 <p id="adminRole"></p>
 <button onclick="logout()">Log out</button>
-</section>
-
-<section id="adminManagement" style="display:none">
+</section><section id="adminManagement" style="display:none">
 <h2>Admin Management</h2>
-<p>Only the portal Owner can approve and manage administrators.</p>
-
-<label>New Administrator Firebase UID</label>
+<p>Only the portal Owner can approve and manage administrators.</p><label>New Administrator Firebase UID</label>
 <input id="newAdminUid" placeholder="Enter administrator Firebase UID">
 
 <label>Administrator Email</label>
@@ -57,17 +39,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <button class="green" onclick="approveAdmin()">Approve Admin</button>
 
 <p id="adminMessage"></p>
-<hr>
-
-<h3>Registered Administrators</h3>
+<hr><h3>Registered Administrators</h3>
 <div id="adminList">Loading administrators...</div>
-</section>
-
-<section>
-<h2>Upload New Question</h2>
-
-<label>Select Subject</label>
+</section><section>
+<h2>Upload New Question</h2><label>Select Subject</label>
 <select id="subject">
+
 <option value="">Select Subject</option>
 <option>English Language</option>
 <option>Mathematics</option>
@@ -81,56 +58,33 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <option>Accounting</option>
 <option>Geography</option>
 <option>Agricultural Science</option>
-</select>
-
-<textarea id="question" placeholder="Type your question here"></textarea>
-<input id="optionA" placeholder="Option A">
+</select><textarea id="question" placeholder="Type your question here"></textarea><input id="optionA" placeholder="Option A">
 <input id="optionB" placeholder="Option B">
 <input id="optionC" placeholder="Option C">
-<input id="optionD" placeholder="Option D">
-
-<label>Correct Answer</label>
+<input id="optionD" placeholder="Option D"><label>Correct Answer</label>
 <select id="correctAnswer">
+
 <option value="">Select correct answer</option>
 <option value="A">A</option>
 <option value="B">B</option>
 <option value="C">C</option>
 <option value="D">D</option>
-</select>
+</select><textarea id="explanation" placeholder="Explanation (optional)"></textarea><button onclick="uploadQuestion()">Upload Question</button>
 
-<textarea id="explanation" placeholder="Explanation (optional)"></textarea>
-
-<button onclick="uploadQuestion()">Upload Question</button>
 <p id="uploadStatus"></p>
-</section>
-
-<section>
+</section><section>
 <h2>Manage Questions</h2>
 <div id="questionList">Loading questions...</div>
-</section>
-
-<section>
-<h2>Registered Tutors</h2>
-<div id="tutorList">Loading tutors...</div>
-</section>
-
-<section>
-<h2>Tutor Submissions</h2>
+</section><section>
+<h2>Registered Students</h2>
+<div id="tutorList">Loading students...</div>
+</section><section>
+<h2>Student Submissions</h2>
 <div id="submissionList">Loading submissions...</div>
-</section>
-
-<section>
+</section><section>
 <h2>Published Results</h2>
 <div id="scoreList">Loading scores...</div>
-</section>
-
-</main>
-
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-
-<script>
+</section></main><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script><script>
 
 const firebaseConfig = {
 apiKey: "AIzaSyBSYkgxxLMOv6hVfiUjIMxYPNTodjACJsQ",
@@ -333,19 +287,19 @@ output.textContent="Upload failed: "+error.message;
 }
 }
 
-/* TUTORS */
+/* STUDENTS */
 
 async function loadTutors(){
 
 const box=document.getElementById("tutorList");
-box.textContent="Loading tutors...";
+box.textContent="Loading students...";
 
 try{
 
 const snapshot=await db.collection("tutors").get();
 
 if(snapshot.empty){
-box.textContent="No tutors registered yet.";
+box.textContent="No students registered yet.";
 return;
 }
 
@@ -370,14 +324,14 @@ item.append(name,email,approval);
 
 if(!tutor.approved){
 const button=document.createElement("button");
-button.textContent="Approve Tutor";
+button.textContent="Approve Student";
 button.onclick=()=>approveTutor(doc.id);
 item.appendChild(button);
 }
 
 const remove=document.createElement("button");
 remove.className="danger";
-remove.textContent="Remove Tutor Record";
+remove.textContent="Remove Student Record";
 remove.onclick=()=>removeTutor(doc.id);
 
 item.appendChild(remove);
@@ -391,7 +345,7 @@ showError("tutorList",error);
 }
 
 async function approveTutor(id){
-if(!confirm("Approve this tutor?"))return;
+if(!confirm("Approve this student?"))return;
 
 try{
 await db.collection("tutors").doc(id).update({approved:true});
@@ -402,7 +356,7 @@ alert("Approval failed: "+error.message);
 }
 
 async function removeTutor(id){
-if(!confirm("Remove this tutor record?"))return;
+if(!confirm("Remove this student record?"))return;
 
 try{
 await db.collection("tutors").doc(id).delete();
@@ -476,7 +430,7 @@ alert("Delete failed: "+error.message);
 }
 }
 
-/* TUTOR SUBMISSIONS */
+/* STUDENT SUBMISSIONS */
 
 async function loadSubmissions(){
 
@@ -488,7 +442,7 @@ try{
 const snapshot=await db.collection("answers").get();
 
 if(snapshot.empty){
-box.textContent="No tutor submissions yet.";
+box.textContent="No student submissions yet.";
 return;
 }
 
@@ -498,15 +452,15 @@ for(const doc of snapshot.docs){
 
 const submission=doc.data();
 
-let tutorName="Unknown tutor";
-let tutorEmail="";
+let studentName="Unknown student";
+let studentEmail="";
 
 try{
-const tutorDoc=await db.collection("tutors").doc(submission.tutorId).get();
+const studentDoc=await db.collection("tutors").doc(submission.tutorId).get();
 
-if(tutorDoc.exists){
-tutorName=tutorDoc.data().name||tutorName;
-tutorEmail=tutorDoc.data().email||"";
+if(studentDoc.exists){
+studentName=studentDoc.data().name||studentName;
+studentEmail=studentDoc.data().email||"";
 }
 
 }catch(e){}
@@ -515,10 +469,10 @@ const item=document.createElement("div");
 item.className="item";
 
 const name=document.createElement("p");
-name.textContent="Tutor: "+tutorName;
+name.textContent="Student: "+studentName;
 
 const email=document.createElement("p");
-email.textContent="Email: "+tutorEmail;
+email.textContent="Email: "+studentEmail;
 
 const count=document.createElement("p");
 count.textContent="Answers submitted: "+Object.keys(submission.answers||{}).length;
@@ -547,11 +501,11 @@ showError("submissionList",error);
 
 async function deleteSubmission(id){
 
-if(!confirm("Are you sure you want to delete this tutor submission?"))return;
+if(!confirm("Are you sure you want to delete this student submission?"))return;
 
 try{
 await db.collection("answers").doc(id).delete();
-alert("Tutor submission deleted successfully!");
+alert("Student submission deleted successfully!");
 await loadSubmissions();
 }catch(error){
 alert("Delete failed: "+error.message);
@@ -657,14 +611,14 @@ for(const doc of snapshot.docs){
 
 const result=doc.data();
 
-let tutorName="Unknown tutor";
+let studentName="Unknown student";
 
 try{
 
-const tutorDoc=await db.collection("tutors").doc(result.tutorId).get();
+const studentDoc=await db.collection("tutors").doc(result.tutorId).get();
 
-if(tutorDoc.exists){
-tutorName=tutorDoc.data().name||tutorName;
+if(studentDoc.exists){
+studentName=studentDoc.data().name||studentName;
 }
 
 }catch(e){}
@@ -673,7 +627,7 @@ const item=document.createElement("div");
 item.className="item";
 
 const name=document.createElement("p");
-name.textContent="Tutor: "+tutorName;
+name.textContent="Student: "+studentName;
 
 const score=document.createElement("p");
 score.textContent="Score: "+result.score+"/"+result.total;
@@ -785,6 +739,5 @@ await auth.signOut();
 location.href="admin.html";
 }
 
-</script>
-</body>
+</script></body>
 </html>

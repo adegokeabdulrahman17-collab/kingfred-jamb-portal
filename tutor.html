@@ -1,1 +1,404 @@
-<!DOCTYPE html> <html lang="en"> <head> <meta charset="UTF-8"> <meta name="viewport" content="width=device-width, initial-scale=1.0"> <title>KINGFRED Tutor Portal</title> <style> *{box-sizing:border-box} body{font-family:Arial,sans-serif;background:#f2f4f8;margin:0;color:#172033} header{background:#071b45;color:white;text-align:center;padding:20px} main{max-width:850px;margin:20px auto;padding:12px} section{background:white;padding:18px;margin-bottom:18px;border-radius:10px;box-shadow:0 2px 8px #0001} h2{color:#071b45} select{width:100%;padding:13px;border:1px solid #ccc;border-radius:6px;font-size:16px} button{background:#071b45;color:white;padding:12px 17px;border:0;border-radius:6px;margin:7px 3px;cursor:pointer} .question{border:1px solid #ddd;border-radius:8px;padding:15px;margin:15px 0} .option{display:block;padding:9px;margin:7px 0;background:#f4f6fa;border-radius:5px} .option input{margin-right:8px} .good{background:#e5f7e9;padding:12px;border-radius:6px} .bad{background:#ffe8e8;padding:12px;border-radius:6px} .small{color:#555;font-size:13px} </style> </head> <body> <header> <h1>KINGFRED JAMB PORTAL</h1> <p>Tutor Dashboard</p> </header> <main> <section> <h2>Welcome</h2> <p id="tutorInfo">Checking login...</p> <button onclick="logout()">Log Out</button> </section> <section> <h2>Choose Your Subject</h2> <select id="subjectFilter" onchange="displayQuestions()"> <option value="">Loading subjects...</option> </select> <p id="questionCount"></p> </section> <section> <h2>Answer Questions</h2> <div id="questionList">Connecting to Firebase...</div> <button id="submitButton" onclick="submitAnswers()" style="display:none"> Submit Answers </button> <p id="submitStatus"></p> </section> <section> <h2>My Published Results</h2> <div id="myResults">Loading results...</div> </section> </main> <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script> <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script> <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script> <script> const firebaseConfig = { apiKey: "AIzaSyBSYkgxxLMOv6hVfiUjIMxYPNTodjACJsQ", authDomain: "kingfred-jamb-portal.firebaseapp.com", projectId: "kingfred-jamb-portal", storageBucket: "kingfred-jamb-portal.firebasestorage.app", messagingSenderId: "852184937369", appId: "1:852184937369:web:72cc7658b5cae86c279908", measurementId: "G-XTQ5ZZQBZZ" }; firebase.initializeApp(firebaseConfig); const auth = firebase.auth(); const db = firebase.firestore(); let currentUser = null; let allQuestions = []; let selectedAnswers = {}; const questionList = document.getElementById("questionList"); const subjectFilter = document.getElementById("subjectFilter"); const submitButton = document.getElementById("submitButton"); function escapeHTML(value){ return String(value ?? "").replace(/[&<>"']/g,c=>({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]); } auth.onAuthStateChanged(async user => { if(!user){ document.getElementById("tutorInfo").textContent = "Please log in first."; setTimeout(()=>location.href="login.html",1500); return; } currentUser = user; try{ const tutorDoc = await db.collection("tutors").doc(user.uid).get(); if(!tutorDoc.exists || tutorDoc.data().approved !== true){ document.getElementById("tutorInfo").textContent = "Your tutor account has not been approved."; return; } document.getElementById("tutorInfo").textContent = "Logged in as: " + (tutorDoc.data().name || user.email); await loadQuestions(); await loadMyResults(); }catch(error){ document.getElementById("tutorInfo").textContent = "Error: " + error.message; } }); async function logout(){ await auth.signOut(); location.href="login.html"; } async function loadQuestions(){ questionList.textContent="Loading questions..."; try{ const snapshot=await db.collection("questions").get(); allQuestions=[]; snapshot.forEach(doc=>{ allQuestions.push({ id:doc.id, ...doc.data() }); }); if(allQuestions.length===0){ questionList.textContent="No questions have been uploaded yet."; subjectFilter.innerHTML='<option value="">No subjects available</option>'; return; } const subjects=[...new Set( allQuestions.map(q=>q.subject).filter(Boolean) )].sort(); subjectFilter.innerHTML = '<option value="">Select a subject</option>'; subjects.forEach(subject=>{ const option=document.createElement("option"); option.value=subject; option.textContent=subject; subjectFilter.appendChild(option); }); questionList.textContent="Please select a subject to begin."; }catch(error){ questionList.textContent="Could not load questions: "+error.message; } } function displayQuestions(){ const subject=subjectFilter.value; selectedAnswers={}; document.getElementById("submitStatus").textContent=""; if(!subject){ questionList.textContent="Please select a subject."; submitButton.style.display="none"; document.getElementById("questionCount").textContent=""; return; } const filtered=allQuestions.filter(q=>q.subject===subject); document.getElementById("questionCount").textContent = filtered.length+" questions in "+subject; if(filtered.length===0){ questionList.textContent="No questions available for this subject."; submitButton.style.display="none"; return; } questionList.innerHTML=""; filtered.forEach((q,index)=>{ const card=document.createElement("div"); card.className="question"; const title=document.createElement("h3"); title.textContent="Question "+(index+1); const text=document.createElement("p"); text.textContent=q.question || "Question text missing"; card.append(title,text); ["A","B","C","D"].forEach(letter=>{ const label=document.createElement("label"); label.className="option"; const radio=document.createElement("input"); radio.type="radio"; radio.name="question_"+q.id; radio.value=letter; radio.onchange=()=>{ selectedAnswers[q.id]=letter; }; const optionText=document.createTextNode( letter+". "+(q.options && q.options[letter] ? q.options[letter] : "") ); label.append(radio,optionText); card.appendChild(label); }); questionList.appendChild(card); }); submitButton.style.display="inline-block"; } async function submitAnswers(){ const subject=subjectFilter.value; if(!subject){ alert("Please select a subject."); return; } const filtered=allQuestions.filter(q=>q.subject===subject); if(filtered.length===0){ alert("There are no questions to submit."); return; } const unanswered=filtered.filter(q=>!selectedAnswers[q.id]); if(unanswered.length>0){ alert("Please answer all "+filtered.length+ " questions before submitting. You have "+ unanswered.length+" unanswered."); return; } if(!confirm("Are you sure you want to submit your answers?")){ return; } submitButton.disabled=true; submitButton.textContent="Submitting..."; try{ const answersToSubmit={}; filtered.forEach(q=>{ answersToSubmit[q.id]=selectedAnswers[q.id]; }); await db.collection("answers").add({ tutorId:currentUser.uid, answers:answersToSubmit, submittedAt:firebase.firestore.FieldValue.serverTimestamp(), status:"submitted" }); document.getElementById("submitStatus").innerHTML= '<p class="good">Your answers have been submitted successfully!</p>'; questionList.textContent= "Submission completed. Your result will appear after the admin publishes it."; submitButton.style.display="none"; subjectFilter.disabled=true; }catch(error){ document.getElementById("submitStatus").innerHTML= '<p class="bad">Submission failed: '+ escapeHTML(error.message)+'</p>'; submitButton.disabled=false; submitButton.textContent="Submit Answers"; } } async function loadMyResults(){ const box=document.getElementById("myResults"); box.textContent="Loading results..."; try{ const snapshot=await db.collection("results") .where("tutorId","==",currentUser.uid) .get(); if(snapshot.empty){ box.textContent="No results published yet."; return; } box.innerHTML=""; snapshot.forEach(doc=>{ const result=doc.data(); const card=document.createElement("div"); card.className="question"; const heading=document.createElement("h3"); heading.textContent="Your Result"; const score=document.createElement("p"); score.textContent="Score: "+result.score+"/"+result.total; const percentage=document.createElement("p"); percentage.textContent="Percentage: "+result.percentage+"%"; card.append(heading,score,percentage); if(Array.isArray(result.review)){ const details=document.createElement("details"); const summary=document.createElement("summary"); summary.textContent="View answers and explanations"; details.appendChild(summary); result.review.forEach((item,index)=>{ const review=document.createElement("div"); review.className="question"; const q=document.createElement("p"); q.textContent=(index+1)+". "+item.question; const yourAnswer=document.createElement("p"); yourAnswer.textContent="Your answer: "+item.selectedAnswer; const correct=document.createElement("p"); correct.textContent="Correct answer: "+item.correctAnswer; const explanation=document.createElement("p"); explanation.textContent="Explanation: "+(item.explanation||"No explanation provided."); const outcome=document.createElement("p"); outcome.textContent=item.isCorrect?"Correct":"Incorrect"; review.append(q,yourAnswer,correct,explanation,outcome); details.appendChild(review); }); card.appendChild(details); } box.appendChild(card); }); }catch(error){ box.textContent="Could not load results: "+error.message; } } </script> </body> </html> 
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KINGFRED Student Portal</title><style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:#f2f4f8;margin:0;color:#172033}
+header{background:#071b45;color:white;text-align:center;padding:20px}
+main{max-width:850px;margin:20px auto;padding:12px}
+section{background:white;padding:18px;margin-bottom:18px;border-radius:10px;box-shadow:0 2px 8px #0001}
+h2{color:#071b45}
+select{width:100%;padding:13px;border:1px solid #ccc;border-radius:6px;font-size:16px}
+button{background:#071b45;color:white;padding:12px 17px;border:0;border-radius:6px;margin:7px 3px;cursor:pointer}
+.question{border:1px solid #ddd;border-radius:8px;padding:15px;margin:15px 0}
+.option{display:block;padding:9px;margin:7px 0;background:#f4f6fa;border-radius:5px}
+.option input{margin-right:8px}
+.good{background:#e5f7e9;padding:12px;border-radius:6px}
+.bad{background:#ffe8e8;padding:12px;border-radius:6px}
+.small{color:#555;font-size:13px}
+</style></head><body><header>
+<h1>KINGFRED JAMB PORTAL</h1>
+<p>Student Dashboard</p>
+</header><main><section>
+<h2>Welcome, Student!</h2>
+<p id="studentInfo">Checking login...</p>
+<button onclick="logout()">Log Out</button>
+</section><section>
+<h2>Choose Your Subject</h2>
+<select id="subjectFilter" onchange="displayQuestions()">
+<option value="">Loading subjects...</option>
+</select>
+<p id="questionCount"></p>
+</section><section>
+<h2>Answer Questions</h2>
+<div id="questionList">Connecting to Firebase...</div><button id="submitButton" onclick="submitAnswers()" style="display:none">
+Submit Answers
+</button><p id="submitStatus"></p>
+</section><section>
+<h2>My Published Results</h2>
+<div id="myResults">Loading results...</div>
+</section></main><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script><script>
+
+const firebaseConfig = {
+apiKey: "AIzaSyBSYkgxxLMOv6hVfiUjIMxYPNTodjACJsQ",
+authDomain: "kingfred-jamb-portal.firebaseapp.com",
+projectId: "kingfred-jamb-portal",
+storageBucket: "kingfred-jamb-portal.firebasestorage.app",
+messagingSenderId: "852184937369",
+appId: "1:852184937369:web:72cc7658b5cae86c279908",
+measurementId: "G-XTQ5ZZQBZZ"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+let currentUser = null;
+let allQuestions = [];
+let selectedAnswers = {};
+
+const questionList = document.getElementById("questionList");
+const subjectFilter = document.getElementById("subjectFilter");
+const submitButton = document.getElementById("submitButton");
+
+function escapeHTML(value){
+return String(value ?? "").replace(/[&<>"']/g,c=>({
+"&":"&amp;",
+"<":"&lt;",
+">":"&gt;",
+'"':"&quot;",
+"'":"&#39;"
+})[c]);
+}
+
+auth.onAuthStateChanged(async user => {
+
+if(!user){
+document.getElementById("studentInfo").textContent = "Please log in first.";
+setTimeout(()=>location.href="login.html",1500);
+return;
+}
+
+currentUser = user;
+
+try{
+
+const studentDoc = await db.collection("tutors").doc(user.uid).get();
+
+if(!studentDoc.exists || studentDoc.data().approved !== true){
+document.getElementById("studentInfo").textContent = "Your student account has not been approved.";
+return;
+}
+
+document.getElementById("studentInfo").textContent =
+"Logged in as: " + (studentDoc.data().name || user.email);
+
+await loadQuestions();
+await loadMyResults();
+
+}catch(error){
+
+document.getElementById("studentInfo").textContent = "Error: " + error.message;
+
+}
+
+});
+
+async function logout(){
+await auth.signOut();
+location.href="login.html";
+}
+
+async function loadQuestions(){
+
+questionList.textContent="Loading questions...";
+
+try{
+
+const snapshot=await db.collection("questions").get();
+
+allQuestions=[];
+
+snapshot.forEach(doc=>{
+allQuestions.push({
+id:doc.id,
+...doc.data()
+});
+});
+
+if(allQuestions.length===0){
+
+questionList.textContent="No questions have been uploaded yet.";
+subjectFilter.innerHTML='<option value="">No subjects available</option>';
+return;
+
+}
+
+const subjects=[...new Set(
+allQuestions.map(q=>q.subject).filter(Boolean)
+)].sort();
+
+subjectFilter.innerHTML = '<option value="">Select a subject</option>';
+
+subjects.forEach(subject=>{
+
+const option=document.createElement("option");
+option.value=subject;
+option.textContent=subject;
+subjectFilter.appendChild(option);
+
+});
+
+questionList.textContent="Please select a subject to begin.";
+
+}catch(error){
+
+questionList.textContent="Could not load questions: "+error.message;
+
+}
+
+}
+
+function displayQuestions(){
+
+const subject=subjectFilter.value;
+selectedAnswers={};
+
+document.getElementById("submitStatus").textContent="";
+
+if(!subject){
+
+questionList.textContent="Please select a subject.";
+submitButton.style.display="none";
+document.getElementById("questionCount").textContent="";
+return;
+
+}
+
+const filtered=allQuestions.filter(q=>q.subject===subject);
+
+document.getElementById("questionCount").textContent =
+filtered.length+" questions in "+subject;
+
+if(filtered.length===0){
+
+questionList.textContent="No questions available for this subject.";
+submitButton.style.display="none";
+return;
+
+}
+
+questionList.innerHTML="";
+
+filtered.forEach((q,index)=>{
+
+const card=document.createElement("div");
+card.className="question";
+
+const title=document.createElement("h3");
+title.textContent="Question "+(index+1);
+
+const text=document.createElement("p");
+text.textContent=q.question || "Question text missing";
+
+card.append(title,text);
+
+["A","B","C","D"].forEach(letter=>{
+
+const label=document.createElement("label");
+label.className="option";
+
+const radio=document.createElement("input");
+radio.type="radio";
+radio.name="question_"+q.id;
+radio.value=letter;
+
+radio.onchange=()=>{
+selectedAnswers[q.id]=letter;
+};
+
+const optionText=document.createTextNode(
+letter+". "+(q.options && q.options[letter] ? q.options[letter] : "")
+);
+
+label.append(radio,optionText);
+card.appendChild(label);
+
+});
+
+questionList.appendChild(card);
+
+});
+
+submitButton.style.display="inline-block";
+
+}
+
+async function submitAnswers(){
+
+const subject=subjectFilter.value;
+
+if(!subject){
+alert("Please select a subject.");
+return;
+}
+
+const filtered=allQuestions.filter(q=>q.subject===subject);
+
+if(filtered.length===0){
+alert("There are no questions to submit.");
+return;
+}
+
+const unanswered=filtered.filter(q=>!selectedAnswers[q.id]);
+
+if(unanswered.length>0){
+
+alert("Please answer all "+filtered.length+
+" questions before submitting. You have "+
+unanswered.length+" unanswered.");
+
+return;
+
+}
+
+if(!confirm("Are you sure you want to submit your answers?")){
+return;
+}
+
+submitButton.disabled=true;
+submitButton.textContent="Submitting...";
+
+try{
+
+const answersToSubmit={};
+
+filtered.forEach(q=>{
+answersToSubmit[q.id]=selectedAnswers[q.id];
+});
+
+await db.collection("answers").add({
+
+tutorId:currentUser.uid,
+answers:answersToSubmit,
+submittedAt:firebase.firestore.FieldValue.serverTimestamp(),
+status:"submitted"
+
+});
+
+document.getElementById("submitStatus").innerHTML=
+'<p class="good">Your answers have been submitted successfully!</p>';
+
+questionList.textContent=
+"Submission completed. Your result will appear after the admin publishes it.";
+
+submitButton.style.display="none";
+subjectFilter.disabled=true;
+
+}catch(error){
+
+document.getElementById("submitStatus").innerHTML=
+'<p class="bad">Submission failed: '+escapeHTML(error.message)+'</p>';
+
+submitButton.disabled=false;
+submitButton.textContent="Submit Answers";
+
+}
+
+}
+
+async function loadMyResults(){
+
+const box=document.getElementById("myResults");
+
+box.textContent="Loading results...";
+
+try{
+
+const snapshot=await db.collection("results")
+.where("tutorId","==",currentUser.uid)
+.get();
+
+if(snapshot.empty){
+
+box.textContent="No results published yet.";
+return;
+
+}
+
+box.innerHTML="";
+
+snapshot.forEach(doc=>{
+
+const result=doc.data();
+
+const card=document.createElement("div");
+card.className="question";
+
+const heading=document.createElement("h3");
+heading.textContent="Your Result";
+
+const score=document.createElement("p");
+score.textContent="Score: "+result.score+"/"+result.total;
+
+const percentage=document.createElement("p");
+percentage.textContent="Percentage: "+result.percentage+"%";
+
+card.append(heading,score,percentage);
+
+if(Array.isArray(result.review)){
+
+const details=document.createElement("details");
+
+const summary=document.createElement("summary");
+summary.textContent="View answers and explanations";
+
+details.appendChild(summary);
+
+result.review.forEach((item,index)=>{
+
+const review=document.createElement("div");
+review.className="question";
+
+const q=document.createElement("p");
+q.textContent=(index+1)+". "+item.question;
+
+const yourAnswer=document.createElement("p");
+yourAnswer.textContent="Your answer: "+item.selectedAnswer;
+
+const correct=document.createElement("p");
+correct.textContent="Correct answer: "+item.correctAnswer;
+
+const explanation=document.createElement("p");
+explanation.textContent="Explanation: "+
+(item.explanation||"No explanation provided.");
+
+const outcome=document.createElement("p");
+outcome.textContent=item.isCorrect?"Correct":"Incorrect";
+
+review.append(q,yourAnswer,correct,explanation,outcome);
+
+details.appendChild(review);
+
+});
+
+card.appendChild(details);
+
+}
+
+box.appendChild(card);
+
+});
+
+}catch(error){
+
+box.textContent="Could not load results: "+error.message;
+
+}
+
+}
+
+</script></body>
+</html>
